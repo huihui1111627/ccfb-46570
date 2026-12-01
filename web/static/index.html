@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电竞馆电路功率管控</title>
+<style>
+:root {
+  --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --line: #2d333b;
+  --txt: #e6edf3; --dim: #8b949e; --ok: #3fb950; --warn: #d29922;
+  --bad: #f85149; --info: #58a6ff; --purple: #bc8cff;
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--txt);
+  font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+header { padding:12px 20px; background:var(--panel); border-bottom:1px solid var(--line);
+  display:flex; align-items:center; gap:20px; position:sticky; top:0; z-index:10; }
+header h1 { font-size:16px; margin:0; }
+.tabs { display:flex; gap:4px; }
+.tabs button { background:transparent; color:var(--dim); border:1px solid transparent;
+  padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; }
+.tabs button.active { background:var(--panel2); color:var(--txt); border-color:var(--line); }
+#clock { margin-left:auto; color:var(--dim); font-variant-numeric:tabular-nums; }
+main { padding:16px 20px; max-width:1500px; margin:0 auto; }
+.tabview { display:none; } .tabview.active { display:block; }
+.store { background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  margin-bottom:16px; overflow:hidden; }
+.store > h2 { margin:0; padding:10px 16px; font-size:14px; background:var(--panel2);
+  border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; }
+.circuit { border-bottom:1px solid var(--line); padding:10px 16px; }
+.circuit:last-child { border-bottom:none; }
+.circ-head { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.circ-name { font-weight:600; min-width:230px; }
+.badge { font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid var(--line);
+  color:var(--dim); white-space:nowrap; }
+.badge.armed { color:var(--purple); border-color:var(--purple); }
+.badge.alert { color:var(--bad); border-color:var(--bad); }
+.badge.hot { color:var(--warn); border-color:var(--warn); }
+.metrics { display:flex; gap:18px; margin-left:auto; font-variant-numeric:tabular-nums;
+  color:var(--dim); flex-wrap:wrap; }
+.metrics b { color:var(--txt); font-weight:600; }
+.bar { height:6px; background:var(--panel2); border-radius:3px; margin-top:8px;
+  position:relative; overflow:hidden; }
+.bar > i { position:absolute; left:0; top:0; bottom:0; border-radius:3px;
+  transition:width .6s ease, background .3s; }
+.machines { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  gap:6px; margin-top:10px; }
+.mac { background:var(--panel2); border:1px solid var(--line); border-radius:7px;
+  padding:7px 9px; font-size:12px; position:relative; }
+.mac.off { opacity:.45; }
+.mac .nm { color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; }
+.mac .pw { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; margin:2px 0; }
+.mac .cap { color:var(--dim); font-variant-numeric:tabular-nums; }
+.mac .tags { margin-top:3px; display:flex; gap:4px; flex-wrap:wrap; }
+.tag { font-size:10px; padding:0 6px; border-radius:8px; border:1px solid var(--line);
+  color:var(--dim); }
+.tag.thr { color:var(--warn); border-color:var(--warn); }
+.tag.comp { color:var(--info); border-color:var(--info); }
+.tag.prot { color:var(--purple); border-color:var(--purple); }
+.tag.stale { color:var(--bad); border-color:var(--bad); }
+.tag.floor { color:var(--bad); border-color:var(--bad); }
+.c-ok { color:var(--ok); } .c-warn { color:var(--warn); } .c-bad { color:var(--bad); }
+.barf-ok { background:var(--ok); } .barf-warn { background:var(--warn); } .barf-bad { background:var(--bad); }
+table { width:100%; border-collapse:collapse; background:var(--panel);
+  border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+th,td { padding:8px 12px; text-align:left; border-bottom:1px solid var(--line);
+  font-variant-numeric:tabular-nums; }
+th { background:var(--panel2); color:var(--dim); font-weight:600; font-size:12px; }
+tr:last-child td { border-bottom:none; }
+td.kind { white-space:nowrap; }
+.pill { padding:2px 8px; border-radius:10px; font-size:11px; border:1px solid var(--line); }
+.pill.throttle { color:var(--warn); border-color:var(--warn); }
+.pill.release { color:var(--ok); border-color:var(--ok); }
+.pill.arm { color:var(--purple); border-color:var(--purple); }
+.pill.alert { color:var(--bad); border-color:var(--bad); }
+.pill.incident { color:var(--info); border-color:var(--info); }
+.sched-card { background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  padding:14px 18px; margin-bottom:12px; }
+.sched-card h3 { margin:0 0 6px; font-size:14px; }
+.sched-meta { color:var(--dim); display:flex; gap:18px; flex-wrap:wrap; margin-bottom:8px; }
+.alert-card { background:var(--panel); border:1px solid var(--bad); border-radius:10px;
+  padding:14px 18px; margin-bottom:12px; }
+.alert-card h3 { margin:0 0 8px; color:var(--bad); font-size:14px; }
+.sug { display:flex; gap:10px; align-items:center; padding:5px 0;
+  border-bottom:1px dashed var(--line); font-variant-numeric:tabular-nums; }
+.sug:last-child { border-bottom:none; }
+.sug .rank { width:24px; height:24px; border-radius:50%; background:var(--panel2);
+  display:flex; align-items:center; justify-content:center; color:var(--dim); flex:none; }
+.controls { display:flex; gap:10px; margin-bottom:14px; align-items:center; flex-wrap:wrap; }
+select,input { background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+  border-radius:6px; padding:6px 10px; font-size:13px; }
+.hint { color:var(--dim); margin:6px 0 14px; }
+.legend { display:flex; gap:14px; flex-wrap:wrap; color:var(--dim); font-size:12px; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ 电竞馆电路功率管控</h1>
+  <nav class="tabs">
+    <button data-tab="live" class="active">实时监控</button>
+    <button data-tab="alert">告警与关机建议</button>
+    <button data-tab="sched">比赛时段</button>
+    <button data-tab="replay">调整记录 / 复盘</button>
+  </nav>
+  <span id="clock">--:--</span>
+</header>
+<main>
+  <section id="tab-live" class="tabview active"></section>
+  <section id="tab-alert" class="tabview"><div id="alertView"></div></section>
+  <section id="tab-sched" class="tabview"><div id="schedView"></section>
+  <section id="tab-replay" class="tabview">
+    <div class="controls">
+      <label>门店 <select id="fStore"></select></label>
+      <label>电路 <select id="fCircuit"></select></label>
+      <label>类型
+        <select id="fKind">
+          <option value="">全部</option>
+          <option value="throttle">压功率</option>
+          <option value="release">放开</option>
+          <option value="arm">赛前预降</option>
+          <option value="alert">告警</option>
+          <option value="incident">接近跳闸</option>
+        </select>
+      </label>
+    </div>
+    <div class="hint">每次压功率与放开都带时间戳、机器、调整前后上限与原因, 可按电路/类型筛选复盘。</div>
+    <div style="max-height:70vh;overflow:auto"><table id="eventTable">
+      <thead><tr><th>时间</th><th>类型</th><th>门店</th><th>电路</th><th>机器</th>
+        <th>调整前(W)</th><th>调整后(W)</th><th>幅度(W)</th><th>原因</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmtW = w => (w>=1000 ? (w/1000).toFixed(2)+'kW' : Math.round(w)+'W');
+const fmtS = s => { s=Math.max(0,Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); };
+const cls = ratio => ratio>=1 ? 'c-bad' : ratio>=0.85 ? 'c-warn' : 'c-ok';
+const barCls = ratio => ratio>=1 ? 'barf-bad' : ratio>=0.85 ? 'barf-warn' : 'barf-ok';
+let STATE = null, lastEventSeq = 0;
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.tabview').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  $('#tab-'+b.dataset.tab).classList.add('active');
+  if (b.dataset.tab === 'alert') renderAlerts();
+  if (b.dataset.tab === 'sched') renderSched();
+  if (b.dataset.tab === 'replay') renderEvents();
+});
+
+async function poll() {
+  try {
+    STATE = await (await fetch('/api/state')).json();
+    $('#clock').textContent = '仿真时间 ' + fmtS(STATE.elapsedS);
+    renderLive();
+    if ($('#tab-alert').classList.contains('active')) renderAlerts();
+    if ($('#tab-sched').classList.contains('active')) renderSched();
+    if ($('#tab-replay').classList.contains('active')) renderEvents();
+  } catch(e) { /* 下一周期重试 */ }
+}
+
+function renderLive() {
+  const d = STATE;
+  const macMap = Object.fromEntries(d.machines.map(m => [m.id, m]));
+  const root = $('#tab-live');
+  let html = '<div class="legend" style="margin-bottom:12px">'
+    + '<span><i style="background:var(--ok)"></i>余量充足(&lt;85%)</span>'
+    + '<span><i style="background:var(--warn)"></i>偏高(85~100%)</span>'
+    + '<span><i style="background:var(--bad)"></i>过载/告警</span>'
+    + '<span>余量 = 空开额定 − 最坏情况估计功率</span></div>';
+  for (const st of d.stores) {
+    html += `<div class="store"><h2>${st.name}</h2>`;
+    for (const cid of st.circuitIds) {
+      const c = d.circuits.find(x => x.id === cid);
+      const ratio = c.worstCaseW / c.breaker.ratingW;
+      const thetaPct = Math.round(c.breaker.theta*100);
+      const ttt = c.breaker.projectedTttS;
+      const badges = [];
+      if (c.armed) badges.push('<span class="badge armed">赛前预降中</span>');
+      if (c.alert) badges.push('<span class="badge alert">告警: 建议关机</span>');
+      if (c.breaker.theta >= 0.6) badges.push('<span class="badge hot">热累积 '+thetaPct+'%</span>');
+      html += `<div class="circuit"><div class="circ-head">
+        <span class="circ-name">${c.name}</span>${badges.join('')}
+        <span class="metrics">
+          <span>实时 <b class="${cls(c.trueW/c.breaker.ratingW)}">${fmtW(c.trueW)}</b>/${fmtW(c.breaker.ratingW)}</span>
+          <span>最坏估计 <b class="${cls(ratio)}">${fmtW(c.worstCaseW)}</b></span>
+          <span>余量 <b class="${cls(ratio)}">${fmtW(Math.abs(c.marginW))}${c.marginW<0?' (过载)':''}</b> (${(c.marginPct*100).toFixed(1)}%)</span>
+          <span>跳闸倒计时 <b class="${ttt==null?'c-ok':ttt<30?'c-bad':ttt<120?'c-warn':'c-ok'}">${ttt==null?'∞':Math.round(ttt)+'s'}</b></span>
+          <span>热累积 <b>${thetaPct}%</b></span>
+        </span></div>
+        <div class="bar"><i class="${barCls(ratio)}" style="width:${Math.min(100,ratio*100)}%"></i></div>
+        <div class="machines">`;
+      for (const mid of c.machineIds) {
+        const m = macMap[mid];
+        if (!m) continue;
+        const tags = [];
+        if (m.throttled) tags.push('<span class="tag thr">限了 '+Math.round(m.reductionW)+'W</span>');
+        if (m.isComp) tags.push('<span class="tag comp">比赛机</span>');
+        if (m.protected) tags.push('<span class="tag prot">保护中</span>');
+        if (m.stale) tags.push('<span class="tag stale">读数丢失</span>');
+        if (m.capW <= m.minPowerW+0.5 && m.powered) tags.push('<span class="tag floor">已到下限</span>');
+        html += `<div class="mac ${m.powered?'':'off'}" title="${m.name}\n上限 ${Math.round(m.capW)}W / 额定 ${Math.round(m.nominalCapW)}W / 开机下限 ${Math.round(m.minPowerW)}W${m.stale?'\n读数丢失, 按上限估计':''}">
+          <div class="nm">${m.name}</div>
+          <div class="pw ${m.stale?'c-bad':''}">${m.powered?fmtW(m.trueW):'已关机'}</div>
+          <div class="cap">上限 ${fmtW(m.capW)} · 最坏 ${fmtW(m.worstCaseW)}</div>
+          <div class="tags">${tags.join('')}</div></div>`;
+      }
+      html += '</div></div>';
+    }
+    html += '</div>';
+  }
+  root.innerHTML = html;
+}
+
+async function renderAlerts() {
+  const alerts = await (await fetch('/api/alerts')).json();
+  if (!alerts.length) { $('#alertView').innerHTML = '<div class="hint">暂无告警。全部机器压到开机下限仍无法满足电路安全时, 才会在此提前给出关机建议。</div>'; return; }
+  $('#alertView').innerHTML = alerts.slice().reverse().map(a => `
+    <div class="alert-card">
+      <h3>⚠ ${fmtS(a.at)} · 电路 ${a.circuitId} · 缺口 ${fmtW(a.shortfallW)} · 预计 ${isFinite(a.projectedTttS)?Math.round(a.projectedTttS)+'s':'∞'} 内跳闸</h3>
+      <div class="hint" style="margin:0 0 8px">按关机影响从小到大排序, 依次关停直到缺口消除:</div>
+      ${a.suggestions.map((s,i) => `<div class="sug"><span class="rank">${i+1}</span>
+        <span style="min-width:120px">${s.name}</span>
+        <span class="tag">影响分 ${s.impact}</span>
+        <span>可省 <b class="c-warn">${fmtW(s.currentW)}</b></span>
+        <span class="dim" style="color:var(--dim)">${s.machineId}</span></div>`).join('')}
+    </div>`).join('');
+}
+
+function renderSched() {
+  $('#schedView').innerHTML = STATE.schedules.map(s => {
+    const st = s.active ? '<span class="badge" style="color:var(--purple);border-color:var(--purple)">比赛进行中</span>'
+      : s.arming ? '<span class="badge" style="color:var(--warn);border-color:var(--warn)">预降窗口(已开始压低非比赛机)</span>'
+      : '<span class="badge">待开始</span>';
+    const store = STATE.stores.find(x => x.id === s.storeId);
+    return `<div class="sched-card"><h3>${s.name} ${st}</h3>
+      <div class="sched-meta">
+        <span>门店: ${store?store.name:s.storeId}</span>
+        <span>开始: ${fmtS(s.startS)}</span><span>结束: ${fmtS(s.endS)}</span>
+        <span>提前 ${Math.round(s.armLeadS/60)} 分钟预降</span>
+        <span>参赛机: ${s.machineIds.length} 台</span>
+      </div></div>`;
+  }).join('');
+}
+
+async function renderEvents() {
+  if (!$('#fStore').options.length) {
+    $('#fStore').innerHTML = '<option value="">全部门店</option>' +
+      STATE.stores.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    $('#fStore').onchange = () => {
+      const sid = $('#fStore').value;
+      const cs = STATE.circuits.filter(c => !sid || c.storeId === sid);
+      $('#fCircuit').innerHTML = '<option value="">全部电路</option>' +
+        cs.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      renderEvents();
+    };
+    $('#fCircuit').onchange = renderEvents;
+    $('#fKind').onchange = renderEvents;
+  }
+  const params = new URLSearchParams();
+  const cid = $('#fCircuit').value;
+  if (cid) params.set('circuitId', cid);
+  const kind = $('#fKind').value;
+  let events = await (await fetch('/api/events?'+params)).json();
+  if (kind) events = events.filter(e => e.kind === kind);
+  const storeName = id => (STATE.stores.find(s => s.id===id)||{}).name || id;
+  const macName = id => { const m = STATE.machines.find(x => x.id===id); return m ? m.name : (id||'—'); };
+  const kindName = {throttle:'压功率',release:'放开',arm:'赛前预降',alert:'告警',incident:'接近跳闸'};
+  $('#eventTable tbody').innerHTML = events.slice().reverse().slice(0,2000).map(e => `<tr>
+    <td>${fmtS(e.at)}</td><td class="kind"><span class="pill ${e.kind}">${kindName[e.kind]}</span></td>
+    <td>${storeName(e.storeId)}</td><td>${e.circuitId}</td><td>${macName(e.machineId)}</td>
+    <td>${e.oldCapW?Math.round(e.oldCapW):'—'}</td><td>${e.newCapW?Math.round(e.newCapW):'—'}</td>
+    <td class="${e.kind==='release'?'c-ok':'c-warn'}">${e.deltaW?Math.round(e.deltaW):'—'}</td>
+    <td style="color:var(--dim)">${e.reason}</td></tr>`).join('')
+    || '<tr><td colspan="9" style="color:var(--dim)">无记录</td></tr>';
+}
+
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
